@@ -2,16 +2,23 @@
 
 declare(strict_types=1);
 
-namespace Misaf\VendraCart\Filament\Resources\Carts\Tables;
+namespace Misaf\VendraCart\Filament\Clusters\Resources\Carts\Tables;
 
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\QueryBuilder;
+use Filament\Tables\Filters\QueryBuilder\Constraints\DateConstraint;
+use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Misaf\VendraSupport\Filament\Tables\Columns\CreatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\RowIndexColumn;
 
 final class CartTable
 {
@@ -19,13 +26,12 @@ final class CartTable
     {
         return $table
             ->columns([
-                TextColumn::make('id')
-                    ->label(__('vendra-cart::attributes.id'))
-                    ->sortable(),
+                RowIndexColumn::make(),
 
                 TextColumn::make('token')
                     ->copyable()
                     ->label(__('vendra-cart::attributes.token'))
+                    ->icon(Heroicon::Key)
                     ->searchable(),
 
                 TextColumn::make('owner_label')
@@ -45,26 +51,19 @@ final class CartTable
                     ->placeholder('—')
                     ->sinceTooltip()
                     ->sortable()
-                    ->unless(
+                    ->when(
                         app()->isLocale('fa'),
-                        fn(TextColumn $column) => $column->jalaliDateTime('Y-m-d H:i', latinNumbers: true),
-                        fn(TextColumn $column) => $column->dateTime('Y-m-d H:i'),
+                        fn (TextColumn $column) => $column->jalaliDateTime('Y-m-d H:i', latinNumbers: true),
+                        fn (TextColumn $column) => $column->dateTime('Y-m-d H:i'),
                     ),
 
-                TextColumn::make('created_at')
-                    ->alignCenter()
-                    ->badge()
-                    ->extraCellAttributes(['dir' => 'ltr'])
-                    ->label(__('vendra-cart::attributes.created_at'))
-                    ->sinceTooltip()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true)
-                    ->unless(
-                        app()->isLocale('fa'),
-                        fn(TextColumn $column) => $column->jalaliDateTime('Y-m-d H:i', latinNumbers: true),
-                        fn(TextColumn $column) => $column->dateTime('Y-m-d H:i'),
-                    ),
+                CreatedAtColumn::make()
+                    ->sortable(),
             ])
+            ->description(__('vendra-cart::tables.description.carts'))
+            ->emptyStateHeading(__('vendra-cart::tables.empty_state.heading.carts'))
+            ->emptyStateDescription(__('vendra-cart::tables.empty_state.description.carts'))
+            ->emptyStateIcon(Heroicon::OutlinedShoppingCart)
             ->recordActions([
                 ActionGroup::make([
                     ViewAction::make(),
@@ -77,7 +76,14 @@ final class CartTable
                     DeleteBulkAction::make(),
                 ]),
             ])
-            ->modifyQueryUsing(fn(Builder $query): Builder => $query->with('owner'))
-            ->defaultSort('created_at', 'desc');
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('owner'))
+            ->filters([
+                QueryBuilder::make()
+                    ->constraints([
+                        TextConstraint::make('token'),
+                        DateConstraint::make('expires_at'),
+                    ]),
+            ], layout: FiltersLayout::AboveContentCollapsible)
+            ->defaultSort(column: 'id', direction: 'desc');
     }
 }

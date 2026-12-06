@@ -22,16 +22,32 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Cart Expiry
+    | Navigation Group
     |--------------------------------------------------------------------------
     |
-    | Here you may specify the number of days a newly created cart remains
-    | valid when no explicit expiry is provided. Expired carts are removed
-    | by the scheduled vendra-cart:prune-expired command. Set this to null
-    | to create carts without an expiry by default.
+    | This value determines the sidebar navigation group that the Carts
+    | cluster is nested under. You may provide a translation key or a literal
+    | label, allowing you to file the cart UI alongside a host application's
+    | own groups. When left empty, the module's default group is used.
     |
     */
 
-    'expires_after_days' => 7,
+    'navigation_group' => 'vendra-support::navigation.groups.Sales',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Schedule
+    |--------------------------------------------------------------------------
+    |
+    | The module registers its own scheduled task that prunes expired carts.
+    | Disable it here to schedule the "vendra-cart:prune-expired" command
+    | yourself, or adjust how often it runs with a standard cron expression.
+    |
+    */
+
+    'schedule' => [
+        'enabled' => env('CART_SCHEDULE_ENABLED', true),
+        'cron' => env('CART_SCHEDULE_CRON', '0 0 * * *'),
+    ],
 
 ];

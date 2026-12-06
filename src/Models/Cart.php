@@ -6,16 +6,18 @@ namespace Misaf\VendraCart\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Config;
 use Misaf\VendraCart\Database\Factories\CartFactory;
-use Misaf\VendraSupport\Traits\BelongsToTenant;
+use Misaf\VendraCart\Settings\CartSettings;
+use Misaf\VendraSupport\Tenancy\BelongsToTenant;
 
 /**
  * @property int $id
@@ -39,8 +41,7 @@ final class Cart extends Model
     use HasFactory;
 
     /**
-     * Default the expiry from configuration unless the caller provided one,
-     * including an explicit null for carts that should never expire.
+     * Default the expiry from the cart settings unless one, even null, was given.
      */
     protected static function booted(): void
     {
@@ -49,7 +50,7 @@ final class Cart extends Model
                 return;
             }
 
-            $days = Config::get('vendra-cart.expires_after_days');
+            $days = resolve(CartSettings::class)->expires_after_days;
 
             if (is_int($days)) {
                 $cart->expires_at = now()->addDays($days);
@@ -63,10 +64,10 @@ final class Cart extends Model
     protected function casts(): array
     {
         return [
-            'id'         => 'integer',
-            'tenant_id'  => 'integer',
-            'owner_id'   => 'integer',
-            'token'      => 'string',
+            'id' => 'integer',
+            'tenant_id' => 'integer',
+            'owner_id' => 'integer',
+            'token' => 'string',
             'expires_at' => 'datetime',
         ];
     }
@@ -80,14 +81,14 @@ final class Cart extends Model
             get: function (): ?string {
                 $owner = $this->owner;
 
-                if ( ! $owner instanceof Model) {
+                if (! $owner instanceof Model) {
                     return null;
                 }
 
                 foreach (['username', 'name', 'email'] as $attribute) {
                     $value = $owner->getAttribute($attribute);
 
-                    if (is_string($value) && '' !== $value) {
+                    if (is_string($value) && $value !== '') {
                         return $value;
                     }
                 }
@@ -99,6 +100,30 @@ final class Cart extends Model
                     : null;
             },
         );
+    }
+
+    /**
+     * Match carts whose expiry time has passed; a cart without one never expires.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    #[Scope]
+    protected function expired(Builder $query): Builder
+    {
+        return $query->where('expires_at', '<=', now());
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    #[Scope]
+    protected function unexpired(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query): Builder => $query
+            ->whereNull('expires_at')
+            ->orWhere('expires_at', '>', now()));
     }
 
     /**

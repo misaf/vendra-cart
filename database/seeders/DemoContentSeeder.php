@@ -6,18 +6,19 @@ namespace Misaf\VendraCart\Database\Seeders;
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Validator;
 use Misaf\VendraCart\Database\Factories\CartFactory;
 use Misaf\VendraCart\Models\Cart;
-use Misaf\VendraSupport\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
+use Misaf\VendraSupport\Tenancy\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
 
 final class DemoContentSeeder extends BaseDemoContentSeeder
 {
+    protected const array FACTORIES = [CartFactory::class];
+
     protected function seedFactories(): void
     {
-        $this->currentTenantOrNull();
-
         $owners = $this->owners();
 
         if ($owners->isEmpty()) {
@@ -40,16 +41,24 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
     }
 
     /**
-     * @param list<array<string, mixed>> $records
+     * Seed the fixtures idempotently, keyed on the cart token.
+     *
+     * Store provisioning retries the whole seed list, so a partial run must be repeatable.
+     *
+     * @param  list<array<string, mixed>>  $records
      */
     protected function seedFixtures(array $records): void
     {
-        $this->currentTenantOrNull();
-
         $owners = $this->owners();
 
         foreach ($records as $index => $record) {
-            $cart = new Cart($this->validatedFixtureRecord($record));
+            $data = $this->validatedFixtureRecord($record);
+
+            if (Cart::query()->where('token', Arr::get($data, 'token'))->exists()) {
+                continue;
+            }
+
+            $cart = new Cart($data);
             $owner = $owners->isEmpty()
                 ? null
                 : $owners->get($index % $owners->count());
@@ -69,8 +78,8 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
     {
         $ownerModel = Config::string('auth.providers.users.model');
 
-        if ( ! is_subclass_of($ownerModel, Model::class)) {
-            return new Collection();
+        if (! is_subclass_of($ownerModel, Model::class)) {
+            return new Collection;
         }
 
         return $ownerModel::query()
@@ -79,8 +88,7 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
     }
 
     /**
-     * @param array<string, mixed> $record
-     *
+     * @param  array<string, mixed>  $record
      * @return array{token: string, expires_at: string|null}
      */
     private function validatedFixtureRecord(array $record): array
@@ -89,7 +97,7 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
         $validated = Validator::make(
             data: $record,
             rules: [
-                'token'      => ['required', 'uuid'],
+                'token' => ['required', 'uuid'],
                 'expires_at' => ['nullable', 'date'],
             ],
         )->validate();

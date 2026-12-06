@@ -2,19 +2,26 @@
 
 declare(strict_types=1);
 
-namespace Misaf\VendraCart\Filament\Resources\Carts\RelationManagers;
+namespace Misaf\VendraCart\Filament\Clusters\Resources\Carts\RelationManagers;
 
+use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Number;
 use Misaf\VendraCart\Models\Cart;
+use Misaf\VendraSupport\Filament\Tables\Columns\CreatedAtColumn;
 
 final class CartItemsRelationManager extends RelationManager
 {
     protected static string $relationship = 'items';
+
+    protected static string|BackedEnum|null $icon = Heroicon::OutlinedShoppingCart;
+
+    protected static bool $isBadgeDeferred = true;
 
     protected static bool $isLazy = false;
 
@@ -47,7 +54,8 @@ final class CartItemsRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('sellable_type')
-                    ->formatStateUsing(fn(string $state): string => class_basename($state))
+                    ->formatStateUsing(fn (string $state): string => class_basename($state))
+                    ->icon(Heroicon::Tag)
                     ->label(__('vendra-cart::attributes.sellable_type'))
                     ->searchable(),
 
@@ -61,22 +69,13 @@ final class CartItemsRelationManager extends RelationManager
                     ->sortable(),
 
                 TextColumn::make('metadata')
-                    ->formatStateUsing(fn(?array $state): string => $state ? json_encode($state, JSON_THROW_ON_ERROR) : '—')
-                    ->label(__('vendra-cart::attributes.metadata'))
-                    ->wrap(),
+                    ->formatStateUsing(fn (?array $state): string => $state ? json_encode($state, JSON_THROW_ON_ERROR) : '—')
+                    ->label(__('vendra-cart::attributes.metadata')),
 
-                TextColumn::make('created_at')
+                CreatedAtColumn::make()
                     ->alignCenter()
                     ->badge()
-                    ->extraCellAttributes(['dir' => 'ltr'])
-                    ->label(__('vendra-cart::attributes.created_at'))
-                    ->sinceTooltip()
-                    ->sortable()
-                    ->unless(
-                        app()->isLocale('fa'),
-                        fn(TextColumn $column) => $column->jalaliDateTime('Y-m-d H:i', latinNumbers: true),
-                        fn(TextColumn $column) => $column->dateTime('Y-m-d H:i'),
-                    ),
+                    ->sortable(),
             ])
             ->recordActions([
                 DeleteAction::make(),

@@ -6,10 +6,15 @@ namespace Misaf\VendraCart;
 
 use Filament\Contracts\Plugin;
 use Filament\Panel;
-use Misaf\VendraCart\Filament\Resources\Carts\CartResource;
+use Misaf\VendraCart\Filament\Pages\ManageCartSettings;
+use Misaf\VendraSupport\Filament\Concerns\HasPluginNavigationGroup;
+use Misaf\VendraSupport\Filament\Concerns\ResolvesPluginInstances;
 
 final class CartPlugin implements Plugin
 {
+    use HasPluginNavigationGroup;
+    use ResolvesPluginInstances;
+
     public const string ID = 'vendra-cart';
 
     public function getId(): string
@@ -17,18 +22,20 @@ final class CartPlugin implements Plugin
         return self::ID;
     }
 
-    public static function make(): static
+    protected function defaultNavigationGroup(): string
     {
-        /** @var static $plugin */
-        $plugin = app(static::class);
-
-        return $plugin;
+        return 'vendra-support::navigation.groups.Sales';
     }
 
     public function register(Panel $panel): void
     {
-        $panel->resources([
-            CartResource::class,
+        $panel->discoverResources(
+            in: __DIR__.'/Filament/Clusters/Resources',
+            for: 'Misaf\\VendraCart\\Filament\\Clusters\\Resources',
+        );
+
+        $panel->pages([
+            ManageCartSettings::class,
         ]);
     }
 

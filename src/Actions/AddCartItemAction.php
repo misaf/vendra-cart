@@ -5,32 +5,45 @@ declare(strict_types=1);
 namespace Misaf\VendraCart\Actions;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Misaf\VendraCart\Models\Cart;
 use Misaf\VendraCart\Models\CartItem;
 
 final class AddCartItemAction
 {
     /**
-     * Add a sellable to the cart, merging quantities when it is already present.
+     * A row lock serializes concurrent adds so neither overwrites the other.
      *
-     * @param array<string, mixed>|null $metadata
+     * @param  array<string, mixed>|null  $metadata
      */
     public function execute(Cart $cart, Model $sellable, int $quantity = 1, ?array $metadata = null): CartItem
     {
-        /** @var CartItem $item */
-        $item = $cart->items()->firstOrNew([
-            'sellable_type' => $sellable->getMorphClass(),
-            'sellable_id'   => $sellable->getKey(),
-        ]);
+        throw_if($quantity < 1, InvalidArgumentException::class, 'Quantity must be positive.');
 
-        $item->quantity = $item->exists ? $item->quantity + $quantity : $quantity;
+        return DB::transaction(function () use ($cart, $sellable, $quantity, $metadata): CartItem {
+            $cart->refreshForUpdate();
 
-        if (null !== $metadata) {
-            $item->metadata = $metadata;
-        }
+            $attributes = [
+                'sellable_type' => $sellable->getMorphClass(),
+                'sellable_id' => $sellable->getKey(),
+            ];
 
-        $item->save();
+            $item = $cart->items()->where($attributes)->lockForUpdate()->first();
 
-        return $item;
+            if (! $item instanceof CartItem) {
+                $item = $cart->items()->make($attributes);
+            }
+
+            $item->quantity = $item->exists ? $item->quantity + $quantity : $quantity;
+
+            if ($metadata !== null) {
+                $item->metadata = $metadata;
+            }
+
+            $item->save();
+
+            return $item;
+        }, attempts: 3);
     }
 }
